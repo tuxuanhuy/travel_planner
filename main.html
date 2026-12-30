@@ -1,11 +1,977 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="vi">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Travel Planner</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>World Route Planner</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    body { margin: 0; display: grid; grid-template-columns: 380px 1fr; height: 100vh; background: #ffffff; color: #1f2937; }
+    #sidebar { padding: 14px; overflow-y: auto; background: #ffffff; border-right: 1px solid #e5e7eb; }
+    #map { width: 100%; height: 100%; background: #f8fafc; }
+    h2 { margin: 0 0 12px; font-size: 16px; color: #111827; font-weight: 700; }
+    .row { display: flex; gap: 6px; margin-bottom: 8px; align-items: center; position: relative; }
+    input, select, button { padding: 7px 9px; border-radius: 6px; border: 1px solid #d1d5db; background: #ffffff; color: #111827; font-size: 13px; }
+    input:focus, select:focus { outline: none; border-color: #2563eb; }
+    button { cursor: pointer; background: #2563eb; border-color: #2563eb; color: #ffffff; font-weight: 600; }
+    button:hover { background: #1d4ed8; }
+    button.secondary { background: #f3f4f6; border-color: #d1d5db; color: #1f2937; }
+    button.secondary:hover { background: #e5e7eb; }
+    .search-wrap { position: relative; flex: 1; }
+    .search-wrap input { width: 100%; }
+    .dropdown-list {
+      position: absolute; top: 100%; left: 0; right: 0; z-index: 9999;
+      background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px;
+      margin-top: 3px; max-height: 310px; overflow-y: auto;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12); display: none;
+    }
+    .dropdown-list.open { display: block; }
+    .dropdown-item {
+      padding: 8px 10px; cursor: pointer; border-bottom: 1px solid #f1f5f9;
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .dropdown-item:last-child { border-bottom: none; }
+    .dropdown-item:hover { background: #eff6ff; }
+    .dropdown-name { font-size: 13px; font-weight: 600; color: #111827; }
+    .dropdown-meta { font-size: 11px; color: #6b7280; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .kind-tag {
+      display: inline-block; padding: 1px 5px; border-radius: 4px;
+      background: #dbeafe; color: #1d4ed8; font-weight: 600; font-size: 10px;
+    }
+    .kind-tag.airport { background: #fef3c7; color: #b45309; }
+    .kind-tag.station { background: #dcfce7; color: #15803d; }
+    .kind-tag.bus { background: #f3e8ff; color: #7e22ce; }
+    .dropdown-status { padding: 8px 10px; font-size: 12px; color: #6b7280; }
+    .route-card { background: #ffffff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px; margin-bottom: 10px; }
+    .route-card.active { border-color: #2563eb; box-shadow: 0 0 0 1px #2563eb; }
+    .stops-box { margin-top: 8px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 6px; padding: 6px 8px; }
+    .stop-item { display: flex; justify-content: space-between; align-items: center; font-size: 12px; padding: 4px 0; border-bottom: 1px solid #f3f4f6; gap: 6px; }
+    .stop-item:last-child { border-bottom: none; }
+    .stop-info { display: flex; align-items: center; gap: 5px; min-width: 0; }
+    .stop-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .stop-kind { font-size: 10px; color: #4b5563; background: #e5e7eb; padding: 1px 5px; border-radius: 4px; flex-shrink: 0; }
+    .leg-box { border-top: 1px dashed #d1d5db; margin-top: 8px; padding-top: 8px; }
+    .leg-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; font-size: 12px; }
+    .leg-title { width: 100%; color: #374151; font-weight: 600; }
+    .input-unit { display: inline-flex; align-items: center; gap: 3px; }
+    .input-unit input { width: 72px; padding: 6px 7px; }
+    .unit-label { font-size: 11px; color: #6b7280; font-weight: 600; }
+    .summary { font-size: 12px; color: #4b5563; margin-top: 6px; }
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; font-size: 11px; margin-top: 4px; margin-right: 4px; font-weight: 600; }
+    .note { font-size: 11px; color: #6b7280; margin-top: 8px; line-height: 1.45; }
+    .remove-btn {
+      border: none; background: transparent; color: #dc2626; font-weight: 700;
+      padding: 2px 6px; font-size: 14px; line-height: 1; cursor: pointer;
+    }
+    .remove-btn:hover { background: #fee2e2; border-radius: 4px; }
+    @media (max-width: 768px) {
+      body { grid-template-columns: 1fr; grid-template-rows: 52vh 48vh; }
+      #sidebar { border-right: none; border-bottom: 1px solid #e5e7eb; }
+    }
+  </style>
 </head>
 <body>
-    
+  <aside id="sidebar">
+    <h2>So sánh hành trình</h2>
+
+    <div class="row">
+      <input id="routeName" placeholder="Tên hành trình (VD: Hành trình 3)" style="flex:1" />
+      <button type="button" onclick="addRoute()">+ Thêm</button>
+    </div>
+
+    <div class="row">
+      <div class="search-wrap" id="searchWrap">
+        <input
+          id="placeInput"
+          placeholder="Gõ tên (VD: tokyo, osaka) → thành phố, sân bay, ga tàu..."
+          autocomplete="off"
+          oninput="onPlaceInput()"
+          onfocus="onPlaceInput()"
+        />
+        <div id="placeDropdown" class="dropdown-list"></div>
+      </div>
+      <button type="button" class="secondary" onclick="openOrSearchNow()">Tìm</button>
+    </div>
+
+    <div id="routesList"></div>
+
+    <div class="row" style="margin-top:8px">
+      <select id="currency" onchange="render()">
+        <option value="VND" selected>VND (tr đồng)</option>
+        <option value="USD">USD ($)</option>
+        <option value="EUR">EUR (€)</option>
+      </select>
+      <button type="button" class="secondary" onclick="exportCSV()">Xuất CSV</button>
+      <button type="button" class="secondary" onclick="openDatasetModal()">Nguồn dữ liệu</button>
+    </div>
+
+    <div id="datasetStatus" style="font-size:11px;color:#2563eb;font-weight:600;margin-top:6px;">Đang kiểm tra cache dữ liệu...</div>
+    <p class="note">
+      Ưu tiên Thành phố → Sân bay → Ga tàu → Bến xe bus; gộp sân bay trùng (ưu tiên bản có mã IATA) và lọc trùng nhà ga. Bấm <strong>×</strong> để xóa điểm.
+    </p>
+  </aside>
+
+  <main id="map"></main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const FX_FROM_VND_M = { VND: 1, USD: 1 / 25.4, EUR: 0.92 / 25.4 };
+    const COLORS = ['#2563eb', '#d97706', '#059669', '#db2777'];
+
+    const esriPhysical = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Physical_Map/MapServer/tile/{z}/{y}/{x}',
+      { attribution: 'Esri World Physical' }
+    );
+    const cartoVoyager = L.tileLayer(
+      'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+      { attribution: 'CartoDB / OSM' }
+    );
+    const googleRoad = L.tileLayer(
+      'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
+      { attribution: 'Google Maps' }
+    );
+    const googleSat = L.tileLayer(
+      'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
+      { attribution: 'Google Satellite' }
+    );
+
+    const map = L.map('map', { center: [25, 45], zoom: 2, layers: [esriPhysical] });
+    L.control.layers(
+      {
+        'ESRI Vật lý (Mặc định)': esriPhysical,
+        'CartoDB Voyager': cartoVoyager,
+        'Google Đường phố': googleRoad,
+        'Google Vệ tinh': googleSat
+      },
+      null,
+      { position: 'topright' }
+    ).addTo(map);
+
+    let routes = [
+      {
+        id: 1,
+        name: 'Hành trình 1',
+        stops: [
+          { name: 'Hanoi', kind: 'Thành phố', lat: 21.0285, lng: 105.8542 },
+          { name: 'Dubai', kind: 'Thành phố', lat: 25.2048, lng: 55.2708 },
+          { name: 'Paris', kind: 'Thành phố', lat: 48.8566, lng: 2.3522 }
+        ],
+        legs: [
+          { mode: 'Máy bay', hours: 7.5, costM: 10.7 },
+          { mode: 'Máy bay', hours: 7.0, costM: 13.0 }
+        ]
+      },
+      {
+        id: 2,
+        name: 'Hành trình 2',
+        stops: [
+          { name: 'Hanoi', kind: 'Thành phố', lat: 21.0285, lng: 105.8542 },
+          { name: 'Tokyo', kind: 'Thành phố', lat: 35.6762, lng: 139.6503 },
+          { name: 'Paris', kind: 'Thành phố', lat: 48.8566, lng: 2.3522 }
+        ],
+        legs: [
+          { mode: 'Máy bay', hours: 5.5, costM: 9.1 },
+          { mode: 'Máy bay', hours: 13.0, costM: 17.3 }
+        ]
+      }
+    ];
+    let activeId = 1;
+    const layerGroup = L.layerGroup().addTo(map);
+    let searchTimer = null;
+    let searchSeq = 0;
+
+    function distanceKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const toRad = x => (x * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(a));
+    }
+
+    function normalizeStationName(name) {
+      return String(name || '')
+        .toLowerCase()
+        .replace(/\b(international|airport|aerodrome|station|railway station|train station|ga|nhà ga|line|platform|exit|lối ra|west|east|north|south|central)\b/gi, ' ')
+        .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function classifyItem(item, forcedKind = null) {
+      if (forcedKind) return forcedKind;
+      const cls = item.class || '';
+      const type = item.type || '';
+      const rank = Number(item.place_rank || 0);
+      const nd = item.namedetails || {};
+      const text = `${nd['name:en'] || ''} ${nd.int_name || ''} ${item.display_name || ''} ${item.name || ''}`.toLowerCase();
+
+      if (cls === 'aeroway' || type === 'aerodrome' || /\b(airport|aerodrome)\b/.test(text)) {
+        return 'Sân bay';
+      }
+      if (cls === 'railway' && ['station', 'halt', 'tram_stop', 'subway_entrance'].includes(type)) {
+        return 'Nhà ga tàu';
+      }
+      if (cls === 'amenity' && ['bus_station', 'bus_stop'].includes(type)) {
+        return 'Điểm dừng xe bus';
+      }
+      if (cls === 'place' && ['city', 'town', 'municipality', 'village', 'state', 'region'].includes(type)) {
+        return 'Thành phố';
+      }
+      if (cls === 'boundary' && type === 'administrative' && rank >= 10 && rank <= 20) {
+        return 'Thành phố';
+      }
+      return null;
+    }
+
+    function tagClass(kind) {
+      if (kind === 'Sân bay') return 'kind-tag airport';
+      if (kind === 'Nhà ga tàu') return 'kind-tag station';
+      if (kind === 'Điểm dừng xe bus') return 'kind-tag bus';
+      return 'kind-tag';
+    }
+
+    const KIND_PRIORITY = {
+      'Thành phố': 1,
+      'Sân bay': 2,
+      'Nhà ga tàu': 3,
+      'Điểm dừng xe bus': 4
+    };
+
+    function extractIataCode(title) {
+      const m = String(title || '').match(/\(([A-Z]{3})\)/);
+      return m ? m[1] : '';
+    }
+
+    function stripIataCode(title) {
+      return String(title || '').replace(/\s*\([A-Z]{3}\)\s*/g, ' ').trim();
+    }
+
+    function canonicalAirportKey(entry) {
+      const iata = extractIataCode(entry.title);
+      if (iata) return `iata:${iata}`;
+      const base = normalizeStationName(stripIataCode(entry.title));
+      return `name:${base}`;
+    }
+
+    function airportCompletenessScore(entry) {
+      let s = 0;
+      if (extractIataCode(entry.title)) s += 100;
+      if (entry.hasEn) s += 10;
+      s += (entry.importance || 0) * 10;
+      return s;
+    }
+
+    function dedupeCandidates(entries) {
+      const kept = [];
+      for (const entry of entries) {
+        const normName = normalizeStationName(stripIataCode(entry.title));
+        const iata = extractIataCode(entry.title);
+        const candidate = { ...entry, normName, iata };
+
+        if (candidate.kind === 'Sân bay') {
+          const matchIdx = kept.findIndex(existing => {
+            if (existing.kind !== 'Sân bay') return false;
+            if (candidate.iata && existing.iata && candidate.iata === existing.iata) return true;
+            const dist = distanceKm(existing.lat, existing.lng, candidate.lat, candidate.lng);
+            const sameNorm = existing.normName && normName && (
+              existing.normName === normName ||
+              existing.normName.includes(normName) ||
+              normName.includes(existing.normName)
+            );
+            return (sameNorm && dist <= 25.0) || dist <= 2.0;
+          });
+          if (matchIdx !== -1) {
+            if (airportCompletenessScore(candidate) > airportCompletenessScore(kept[matchIdx])) {
+              kept[matchIdx] = candidate;
+            }
+            continue;
+          }
+          kept.push(candidate);
+          continue;
+        }
+
+        const isDuplicate = kept.some(existing => {
+          if (existing.kind !== candidate.kind) return false;
+          const dist = distanceKm(existing.lat, existing.lng, candidate.lat, candidate.lng);
+          const sameNorm = existing.normName && normName && existing.normName === normName;
+          if (candidate.kind === 'Nhà ga tàu') {
+            return (sameNorm && dist <= 3.0) || dist <= 0.35;
+          }
+          return sameNorm && dist <= 1.0;
+        });
+        if (!isDuplicate) {
+          kept.push(candidate);
+        }
+      }
+      return kept;
+    }
+
+    function closeDropdown() {
+      const dd = document.getElementById('placeDropdown');
+      dd.classList.remove('open');
+      dd.innerHTML = '';
+    }
+
+    function renderDropdownStatus(msg) {
+      const dd = document.getElementById('placeDropdown');
+      dd.innerHTML = `<div class="dropdown-status">${msg}</div>`;
+      dd.classList.add('open');
+    }
+
+    const FALLBACK_PLACES = [
+      { title: 'Hanoi', subtitle: 'Vietnam', countryCode: 'vn', kind: 'Thành phố', lat: 21.0285, lng: 105.8542, importance: 0.9, hasEn: true },
+      { title: 'Noi Bai International Airport', subtitle: 'Hanoi, Vietnam', countryCode: 'vn', kind: 'Sân bay', lat: 21.2212, lng: 105.8072, importance: 0.75, hasEn: true },
+      { title: 'Hanoi Railway Station', subtitle: 'Hanoi, Vietnam', countryCode: 'vn', kind: 'Nhà ga tàu', lat: 21.0246, lng: 105.8412, importance: 0.65, hasEn: true },
+      { title: 'Tokyo', subtitle: 'Japan', countryCode: 'jp', kind: 'Thành phố', lat: 35.6762, lng: 139.6503, importance: 0.95, hasEn: true },
+      { title: 'Haneda Airport', subtitle: 'Tokyo, Japan', countryCode: 'jp', kind: 'Sân bay', lat: 35.5494, lng: 139.7798, importance: 0.85, hasEn: true },
+      { title: 'Narita International Airport', subtitle: 'Chiba, Japan', countryCode: 'jp', kind: 'Sân bay', lat: 35.772, lng: 140.3929, importance: 0.82, hasEn: true },
+      { title: 'Tokyo Station', subtitle: 'Tokyo, Japan', countryCode: 'jp', kind: 'Nhà ga tàu', lat: 35.6812, lng: 139.7671, importance: 0.78, hasEn: true },
+      { title: 'Shinjuku Station', subtitle: 'Tokyo, Japan', countryCode: 'jp', kind: 'Nhà ga tàu', lat: 35.6896, lng: 139.7006, importance: 0.72, hasEn: true },
+      { title: 'Osaka', subtitle: 'Japan', countryCode: 'jp', kind: 'Thành phố', lat: 34.6937, lng: 135.5023, importance: 0.9, hasEn: true },
+      { title: 'Kansai International Airport', subtitle: 'Osaka, Japan', countryCode: 'jp', kind: 'Sân bay', lat: 34.432, lng: 135.2304, importance: 0.8, hasEn: true },
+      { title: 'Osaka International Airport (Itami)', subtitle: 'Osaka, Japan', countryCode: 'jp', kind: 'Sân bay', lat: 34.7855, lng: 135.438, importance: 0.74, hasEn: true },
+      { title: 'Paris', subtitle: 'France', countryCode: 'fr', kind: 'Thành phố', lat: 48.8566, lng: 2.3522, importance: 0.92, hasEn: true },
+      { title: 'Charles de Gaulle Airport', subtitle: 'Paris, France', countryCode: 'fr', kind: 'Sân bay', lat: 49.0097, lng: 2.5479, importance: 0.82, hasEn: true },
+      { title: 'Dubai', subtitle: 'United Arab Emirates', countryCode: 'ae', kind: 'Thành phố', lat: 25.2048, lng: 55.2708, importance: 0.9, hasEn: true },
+      { title: 'Dubai International Airport', subtitle: 'Dubai, UAE', countryCode: 'ae', kind: 'Sân bay', lat: 25.2532, lng: 55.3657, importance: 0.84, hasEn: true },
+      { title: 'London', subtitle: 'United Kingdom', countryCode: 'gb', kind: 'Thành phố', lat: 51.5072, lng: -0.1276, importance: 0.93, hasEn: true },
+      { title: 'Heathrow Airport', subtitle: 'London, UK', countryCode: 'gb', kind: 'Sân bay', lat: 51.47, lng: -0.4543, importance: 0.85, hasEn: true },
+      { title: 'Singapore', subtitle: 'Singapore', countryCode: 'sg', kind: 'Thành phố', lat: 1.3521, lng: 103.8198, importance: 0.9, hasEn: true },
+      { title: 'Changi Airport', subtitle: 'Singapore', countryCode: 'sg', kind: 'Sân bay', lat: 1.3644, lng: 103.9915, importance: 0.84, hasEn: true },
+      { title: 'Seoul', subtitle: 'South Korea', countryCode: 'kr', kind: 'Thành phố', lat: 37.5665, lng: 126.978, importance: 0.9, hasEn: true },
+      { title: 'Incheon International Airport', subtitle: 'Seoul, South Korea', countryCode: 'kr', kind: 'Sân bay', lat: 37.4602, lng: 126.4407, importance: 0.82, hasEn: true }
+    ];
+
+    function foldText(str) {
+      return String(str || '')
+        .normalize('NFD')
+        .replace(/[̀-ͯ]/g, '')
+        .replace(/đ/gi, 'd')
+        .toLowerCase()
+        .trim();
+    }
+
+
+    const CACHE_KEY = 'wrp_global_places_v1';
+    const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+    const DEFAULT_DATASETS = [
+      'https://davidmegginson.github.io/ourairports-data/airports.csv'
+    ];
+    let externalPlaces = [];
+    let datasetStatus = 'Chưa nạp';
+
+    function parseCsvLine(line) {
+      const out = [];
+      let cur = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; }
+          else { inQuotes = !inQuotes; }
+        } else if (ch === ',' && !inQuotes) {
+          out.push(cur); cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      out.push(cur);
+      return out;
+    }
+
+    function normalizeDatasetRecords(raw) {
+      if (!Array.isArray(raw)) return [];
+      const list = [];
+      for (const r of raw) {
+        if (Array.isArray(r)) {
+          // Compact airport record: [name, iata, country, lat, lng, kind]
+          const lat = Number(r[3]), lng = Number(r[4]);
+          if (!r[0] || !Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+          const iata = r[1] ? ` (${r[1]})` : '';
+          list.push({
+            title: `${r[0]}${iata}`,
+            subtitle: r[2] || '',
+            countryCode: '',
+            kind: r[5] || 'Sân bay',
+            lat, lng,
+            importance: r[1] ? 0.8 : 0.55,
+            hasEn: true
+          });
+        } else if (r && typeof r === 'object') {
+          const lat = Number(r.lat), lng = Number(r.lng ?? r.lon);
+          const name = r.title || r.name;
+          if (!name || !Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+          list.push({
+            title: r.iata ? `${name} (${r.iata})` : name,
+            subtitle: r.subtitle || [r.city, r.country].filter(Boolean).join(', '),
+            countryCode: (r.countryCode || '').toLowerCase(),
+            kind: r.kind || 'Thành phố',
+            lat, lng,
+            importance: Number(r.importance ?? 0.65),
+            hasEn: true
+          });
+        }
+      }
+      return list;
+    }
+
+    function parseOurAirportsCsv(csvText) {
+      const lines = csvText.split(/\r?\n/);
+      if (lines.length < 2) return [];
+      const headers = parseCsvLine(lines[0]);
+      const idx = Object.fromEntries(headers.map((h, i) => [h, i]));
+      const out = [];
+      for (let i = 1; i < lines.length; i++) {
+        const line = lines[i];
+        if (!line) continue;
+        const cols = parseCsvLine(line);
+        const type = cols[idx.type] || '';
+        if (!['large_airport', 'medium_airport', 'small_airport'].includes(type)) continue;
+        const name = cols[idx.name] || '';
+        const iata = cols[idx.iata_code] || '';
+        const country = cols[idx.iso_country] || '';
+        const lat = Number(cols[idx.latitude_deg]);
+        const lng = Number(cols[idx.longitude_deg]);
+        if (!name || !Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+        out.push({
+          title: iata ? `${name} (${iata})` : name,
+          subtitle: [cols[idx.municipality], country].filter(Boolean).join(', '),
+          countryCode: country.toLowerCase(),
+          kind: 'Sân bay',
+          lat, lng,
+          importance: type === 'large_airport' ? 0.85 : (type === 'medium_airport' ? 0.72 : 0.55),
+          hasEn: true
+        });
+      }
+      return out;
+    }
+
+    function saveDatasetCache(records) {
+      try {
+        // Store compact subset if huge to avoid localStorage quota errors
+        const compact = records.slice(0, 12000).map(x => [
+          x.title, '', x.subtitle, x.lat, x.lng, x.kind
+        ]);
+        localStorage.setItem(CACHE_KEY, JSON.stringify({ savedAt: Date.now(), records: compact }));
+      } catch {}
+    }
+
+    function loadDatasetCache() {
+      try {
+        const raw = localStorage.getItem(CACHE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || Date.now() - parsed.savedAt > CACHE_TTL_MS) return null;
+        return normalizeDatasetRecords(parsed.records);
+      } catch {
+        return null;
+      }
+    }
+
+    async function loadExternalDatasets(urls, forceRefresh = false) {
+      const statusEl = document.getElementById('datasetStatus');
+      if (!forceRefresh) {
+        const cached = loadDatasetCache();
+        if (cached && cached.length) {
+          externalPlaces = cached;
+          datasetStatus = `Cache: ${cached.length.toLocaleString()} điểm`;
+          if (statusEl) statusEl.textContent = datasetStatus;
+          return;
+        }
+      }
+      if (statusEl) statusEl.textContent = 'Đang nạp dữ liệu sân bay toàn cầu...';
+      const collected = [];
+      for (const url of urls) {
+        const trimmed = String(url || '').trim();
+        if (!trimmed) continue;
+        try {
+          const ctrl = new AbortController();
+          const t = setTimeout(() => ctrl.abort(), 12000);
+          const res = await fetch(trimmed, { signal: ctrl.signal });
+          clearTimeout(t);
+          if (!res.ok) continue;
+          const text = await res.text();
+          if (trimmed.toLowerCase().includes('.csv') || text.trim().startsWith('"id"')) {
+            collected.push(...parseOurAirportsCsv(text));
+          } else {
+            const json = JSON.parse(text);
+            collected.push(...normalizeDatasetRecords(Array.isArray(json) ? json : (json.records || json.data || [])));
+          }
+        } catch {}
+      }
+      if (collected.length) {
+        externalPlaces = collected;
+        saveDatasetCache(collected);
+        datasetStatus = `Đã nạp: ${collected.length.toLocaleString()} điểm`;
+      } else {
+        datasetStatus = 'Dùng fallback nội bộ (không tải được URL ngoài)';
+      }
+      if (statusEl) statusEl.textContent = datasetStatus;
+    }
+
+    function queryExternalDataset(q) {
+      const fq = foldText(q);
+      if (!fq || !externalPlaces.length) return [];
+      const matches = [];
+      for (let i = 0; i < externalPlaces.length; i++) {
+        const p = externalPlaces[i];
+        if (foldText(p.title).includes(fq) || foldText(p.subtitle).includes(fq)) {
+          matches.push(p);
+          if (matches.length >= 40) break;
+        }
+      }
+      return matches;
+    }
+
+    function openDatasetModal() {
+      const current = localStorage.getItem('wrp_dataset_urls') || DEFAULT_DATASETS.join('\n');
+      const input = prompt(
+        'Nhập URL JSON hoặc CSV (mỗi dòng 1 URL, hỗ trợ OurAirports CSV hoặc GeoNames/Cities JSON):',
+        current
+      );
+      if (input === null) return;
+      const urls = input.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      localStorage.setItem('wrp_dataset_urls', urls.join('\n'));
+      loadExternalDatasets(urls.length ? urls : DEFAULT_DATASETS, true);
+    }
+
+    function queryFallback(q) {
+      const fq = foldText(q);
+      if (!fq) return [];
+      const ext = queryExternalDataset(q);
+      const local = FALLBACK_PLACES.filter(p =>
+        foldText(p.title).includes(fq) || foldText(p.subtitle).includes(fq)
+      );
+      return [...local, ...ext];
+    }
+
+    async function fetchJsonWithTimeout(url, ms = 4500) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), ms);
+      try {
+        const res = await fetch(url, { signal: ctrl.signal });
+        if (!res.ok) return [];
+        const data = await res.json();
+        return Array.isArray(data) ? data : [];
+      } catch {
+        return [];
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    async function searchNominatim(q, limit = 10) {
+      const encoded = encodeURIComponent(q);
+      const urls = [
+        `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&namedetails=1&accept-language=en&limit=${limit}&q=${encoded}`,
+        `https://photon.komoot.io/api/?q=${encoded}&limit=${limit}&lang=en`
+      ];
+      const [osmData, photonData] = await Promise.all([
+        fetchJsonWithTimeout(urls[0], 4000),
+        fetchJsonWithTimeout(urls[1], 4000)
+      ]);
+
+      const normalizedPhoton = (Array.isArray(photonData?.features) ? photonData.features : []).map(f => {
+        const p = f.properties || {};
+        const coords = f.geometry?.coordinates || [0, 0];
+        const osmKey = p.osm_key || '';
+        const osmVal = p.osm_value || '';
+        return {
+          name: p.name || '',
+          display_name: [p.name, p.city, p.state, p.country].filter(Boolean).join(', '),
+          class: osmKey,
+          type: osmVal,
+          place_rank: osmKey === 'place' ? 16 : 25,
+          lat: coords[1],
+          lon: coords[0],
+          importance: osmKey === 'place' ? 0.85 : 0.6,
+          address: {
+            country: p.country || '',
+            country_code: (p.countrycode || '').toLowerCase(),
+            state: p.state || ''
+          },
+          namedetails: { 'name:en': p.name || '' }
+        };
+      });
+
+      return [...osmData, ...normalizedPhoton];
+    }
+
+    function pickEnglishTitle(item, fallbackParts) {
+      const nd = item.namedetails || {};
+      const raw = (nd['name:en'] || nd.int_name || item.name || fallbackParts[0] || 'Location').trim();
+      const lower = raw.toLowerCase();
+      if (lower.startsWith("aéroport international d'")) {
+        return raw.replace(/^aéroport international d'/i, '') + ' International Airport';
+      }
+      if (lower.startsWith('aéroport ')) {
+        return raw.replace(/^aéroport\s+/i, '') + ' Airport';
+      }
+      return raw;
+    }
+
+    function toCandidate(item, forcedKind = null) {
+      const kind = classifyItem(item, forcedKind);
+      if (!kind) return null;
+      const parts = (item.display_name || '').split(',').map(s => s.trim()).filter(Boolean);
+      const title = pickEnglishTitle(item, parts);
+      const country = item.address?.country || parts[parts.length - 1] || '';
+      const region = item.address?.state || item.address?.region || parts[1] || '';
+      const countryCode = (item.address?.country_code || '').toLowerCase();
+      const subtitle = [region, country].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(', ');
+      return {
+        title,
+        subtitle,
+        countryCode,
+        kind,
+        lat: +item.lat,
+        lng: +item.lon,
+        importance: Number(item.importance || 0),
+        hasEn: Boolean(item.namedetails?.['name:en'] || item.namedetails?.int_name)
+      };
+    }
+
+    function scoreCandidate(entry, rawQuery) {
+      const q = rawQuery.trim().toLowerCase();
+      const t = entry.title.toLowerCase();
+      const sub = entry.subtitle.toLowerCase();
+      let score = entry.importance * 12;
+
+      const isExact = t === q;
+      if (isExact) score += 45;
+      else if (t.startsWith(q + ' ') || t.startsWith(q + ',')) score += 22;
+      else if (t.startsWith(q)) score += 14;
+      else if (t.includes(q)) score += 6;
+
+      if (sub.includes(q)) score += 10;
+      if (entry.hasEn) score += 6;
+
+      if ((q === 'tokyo' || q === 'osaka') && entry.countryCode === 'jp') score += 50;
+
+      if (entry.kind === 'Thành phố') score += isExact ? 120 : 25;
+      if (entry.kind === 'Sân bay') score += 8;
+      if (entry.kind === 'Nhà ga tàu') score += 4;
+
+      return score;
+    }
+
+    async function fetchGroupedPlaces(query) {
+      const seq = ++searchSeq;
+      renderDropdownStatus('Searching cities, airports, stations, bus stops (EN)...');
+
+      try {
+        const [mainRes, cityRes, airportRes, stationRes, busRes] = await Promise.allSettled([
+          searchNominatim(query, 10),
+          searchNominatim(`${query} city`, 5),
+          searchNominatim(`${query} airport`, 6),
+          searchNominatim(`${query} railway station`, 10),
+          searchNominatim(`${query} bus stop`, 5)
+        ]);
+        if (seq !== searchSeq) return;
+
+        const buckets = [
+          { raw: mainRes.status === 'fulfilled' ? mainRes.value : [], forced: null, max: 3 },
+          { raw: cityRes.status === 'fulfilled' ? cityRes.value : [], forced: 'Thành phố', max: 2 },
+          { raw: airportRes.status === 'fulfilled' ? airportRes.value : [], forced: 'Sân bay', max: 3 },
+          { raw: stationRes.status === 'fulfilled' ? stationRes.value : [], forced: 'Nhà ga tàu', max: 3 },
+          { raw: busRes.status === 'fulfilled' ? busRes.value : [], forced: 'Điểm dừng xe bus', max: 2 }
+        ];
+
+        const merged = [];
+        for (const b of buckets) {
+          const parsed = b.raw.map(item => toCandidate(item, b.forced)).filter(Boolean);
+          parsed.sort((a, b2) => scoreCandidate(b2, query) - scoreCandidate(a, query));
+          merged.push(...dedupeCandidates(parsed).slice(0, b.max));
+        }
+
+        const deduped = dedupeCandidates(merged)
+          .sort((a, b2) => scoreCandidate(b2, query) - scoreCandidate(a, query));
+
+        const qLower = query.trim().toLowerCase();
+        const pinnedCities = deduped
+          .filter(x => x.kind === 'Thành phố' && x.title.toLowerCase() === qLower)
+          .slice(0, 2);
+        const remaining = deduped.filter(x => !pinnedCities.includes(x));
+        const qFold = foldText(query);
+        const fallbackMatches = queryFallback(query).map(fb => ({
+          ...fb,
+          normName: normalizeStationName(fb.title)
+        }));
+
+        const combinedWithFallback = dedupeCandidates([...pinnedCities, ...fallbackMatches, ...remaining]);
+        const pinnedExact = combinedWithFallback.filter(
+          x => x.kind === 'Thành phố' && (x.title.toLowerCase() === qLower || foldText(x.title) === qFold)
+        ).slice(0, 2);
+        const rest = combinedWithFallback
+          .filter(x => !pinnedExact.includes(x))
+          .sort((a, b2) => {
+            const pa = KIND_PRIORITY[a.kind] ?? 99;
+            const pb = KIND_PRIORITY[b2.kind] ?? 99;
+            if (pa !== pb) return pa - pb;
+            return scoreCandidate(b2, query) - scoreCandidate(a, query);
+          });
+        const finalList = [...pinnedExact, ...rest].slice(0, 10);
+
+        if (!finalList.length) {
+          renderDropdownStatus('Không tìm thấy địa điểm phù hợp.');
+          return;
+        }
+
+        const dd = document.getElementById('placeDropdown');
+        dd.innerHTML = '';
+        finalList.forEach(entry => {
+          const row = document.createElement('div');
+          row.className = 'dropdown-item';
+          row.innerHTML = `
+            <div class="dropdown-name">${escapeHtml(entry.title)}</div>
+            <div class="dropdown-meta">
+              <span class="${tagClass(entry.kind)}">${escapeHtml(entry.kind)}</span>
+              <span>${escapeHtml(entry.subtitle)}</span>
+            </div>
+          `;
+          row.addEventListener('click', () => {
+            selectPlace({ name: entry.title, kind: entry.kind, lat: entry.lat, lng: entry.lng });
+          });
+          dd.appendChild(row);
+        });
+        dd.classList.add('open');
+      } catch {
+        if (seq !== searchSeq) return;
+        const fb = queryFallback(query);
+        if (fb.length) {
+          const dd = document.getElementById('placeDropdown');
+          dd.innerHTML = '';
+          const fbSorted = dedupeCandidates(fb).sort((a, b2) => {
+            const pa = KIND_PRIORITY[a.kind] ?? 99;
+            const pb = KIND_PRIORITY[b2.kind] ?? 99;
+            if (pa !== pb) return pa - pb;
+            return scoreCandidate(b2, query) - scoreCandidate(a, query);
+          });
+          fbSorted.slice(0, 8).forEach(entry => {
+            const row = document.createElement('div');
+            row.className = 'dropdown-item';
+            row.innerHTML = `
+              <div class="dropdown-name">${escapeHtml(entry.title)}</div>
+              <div class="dropdown-meta">
+                <span class="${tagClass(entry.kind)}">${escapeHtml(entry.kind)}</span>
+                <span>${escapeHtml(entry.subtitle)}</span>
+              </div>
+            `;
+            row.addEventListener('click', () => {
+              selectPlace({ name: entry.title, kind: entry.kind, lat: entry.lat, lng: entry.lng });
+            });
+            dd.appendChild(row);
+          });
+          dd.classList.add('open');
+          return;
+        }
+        renderDropdownStatus('Lỗi kết nối khi tra cứu địa điểm.');
+      }
+    }
+
+    function onPlaceInput() {
+      const q = document.getElementById('placeInput').value.trim();
+      clearTimeout(searchTimer);
+      if (q.length < 2) {
+        closeDropdown();
+        return;
+      }
+      searchTimer = setTimeout(() => fetchGroupedPlaces(q), 300);
+    }
+
+    function openOrSearchNow() {
+      const q = document.getElementById('placeInput').value.trim();
+      if (!q) return;
+      clearTimeout(searchTimer);
+      fetchGroupedPlaces(q);
+    }
+
+    function selectPlace(place) {
+      const r = routes.find(x => x.id === activeId);
+      if (!r) return;
+      r.stops.push(place);
+      syncLegs(r);
+      document.getElementById('placeInput').value = '';
+      closeDropdown();
+      map.panTo([place.lat, place.lng]);
+      render();
+    }
+
+    document.addEventListener('click', e => {
+      if (!document.getElementById('searchWrap').contains(e.target)) {
+        closeDropdown();
+      }
+    });
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function syncLegs(r) {
+      const needed = Math.max(0, r.stops.length - 1);
+      while (r.legs.length < needed) r.legs.push({ mode: 'Máy bay', hours: 1, costM: 0 });
+      if (r.legs.length > needed) r.legs.length = needed;
+    }
+
+    function addRoute() {
+      const inp = document.getElementById('routeName');
+      const name = inp.value.trim() || `Hành trình ${routes.length + 1}`;
+      const id = Date.now();
+      routes.push({
+        id,
+        name,
+        stops: [{ name: 'Hanoi', kind: 'Thành phố', lat: 21.0285, lng: 105.8542 }],
+        legs: []
+      });
+      activeId = id;
+      inp.value = '';
+      render();
+    }
+
+    function updateLeg(routeId, idx, field, value) {
+      const r = routes.find(x => x.id === routeId);
+      if (!r || !r.legs[idx]) return;
+      if (field === 'mode') r.legs[idx].mode = value;
+      if (field === 'hours') r.legs[idx].hours = Math.max(0, parseFloat(value) || 0);
+      if (field === 'cost') {
+        const cur = document.getElementById('currency').value;
+        const raw = Math.max(0, parseFloat(value) || 0);
+        r.legs[idx].costM = raw / FX_FROM_VND_M[cur];
+      }
+      render();
+    }
+
+    function removeStop(routeId, idx) {
+      const r = routes.find(x => x.id === routeId);
+      if (!r) return;
+      if (idx < 0 || idx >= r.stops.length) return;
+      if (idx > 0 && idx - 1 < r.legs.length && idx < r.legs.length) {
+        r.legs[idx - 1].hours = +(r.legs[idx - 1].hours + r.legs[idx].hours).toFixed(2);
+        r.legs[idx - 1].costM = +(r.legs[idx - 1].costM + r.legs[idx].costM).toFixed(2);
+      }
+      r.stops.splice(idx, 1);
+      syncLegs(r);
+      render();
+    }
+
+    function calcTotals(r) {
+      syncLegs(r);
+      const hours = r.legs.reduce((sum, l) => sum + (l.hours || 0), 0);
+      const costM = r.legs.reduce((sum, l) => sum + (l.costM || 0), 0);
+      return { hours, costM };
+    }
+
+    function fmtMoney(costM) {
+      const cur = document.getElementById('currency').value;
+      const val = costM * FX_FROM_VND_M[cur];
+      if (cur === 'VND') return `${val.toLocaleString('vi-VN', { maximumFractionDigits: 2 })} tr đồng`;
+      if (cur === 'USD') return `$${val.toFixed(1)}`;
+      return `€${val.toFixed(1)}`;
+    }
+
+    function render() {
+      layerGroup.clearLayers();
+      const cur = document.getElementById('currency').value;
+      const costUnitLabel = cur === 'VND' ? 'tr đồng' : cur === 'USD' ? '$' : '€';
+      const totals = routes.map(r => ({ id: r.id, ...calcTotals(r) }));
+      const minCost = Math.min(...totals.map(t => t.costM));
+      const minTime = Math.min(...totals.map(t => t.hours));
+
+      const container = document.getElementById('routesList');
+      container.innerHTML = '';
+
+      routes.forEach((r, idx) => {
+        syncLegs(r);
+        const t = totals.find(x => x.id === r.id);
+        const color = COLORS[idx % COLORS.length];
+        const coords = r.stops.map(s => [s.lat, s.lng]);
+
+        if (coords.length > 1) {
+          L.polyline(coords, { color, weight: r.id === activeId ? 4 : 2.5, opacity: 0.9 }).addTo(layerGroup);
+        }
+        r.stops.forEach((s, i) => {
+          L.circleMarker([s.lat, s.lng], { radius: 5, color, fillOpacity: 1 })
+            .bindPopup(`${i + 1}. ${escapeHtml(s.name)} (${escapeHtml(s.kind || 'Địa điểm')})`)
+            .addTo(layerGroup);
+        });
+
+        const badges = [];
+        if (r.legs.length && t.costM === minCost) badges.push('Rẻ nhất');
+        if (r.legs.length && t.hours === minTime) badges.push('Nhanh nhất');
+
+        const div = document.createElement('div');
+        div.className = `route-card ${r.id === activeId ? 'active' : ''}`;
+        div.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <strong style="color:${color};cursor:pointer" onclick="activeId=${r.id};render()">${escapeHtml(r.name)}</strong>
+            <span style="font-size:11px;color:#6b7280">${r.stops.length} điểm</span>
+          </div>
+          <div class="summary">Tổng: <strong>${t.hours.toFixed(1)}h</strong> · <strong>${fmtMoney(t.costM)}</strong></div>
+          <div>${badges.map(b => `<span class="badge">${b}</span>`).join('')}</div>
+
+          <div class="stops-box">
+            ${r.stops.length ? r.stops.map((s, i) => `
+              <div class="stop-item">
+                <div class="stop-info">
+                  <span class="stop-name">${i + 1}. ${escapeHtml(s.name)}</span>
+                  <span class="stop-kind">${escapeHtml(s.kind || 'Địa điểm')}</span>
+                </div>
+                <button type="button" class="remove-btn" title="Xóa điểm này" onclick="removeStop(${r.id},${i})">×</button>
+              </div>
+            `).join('') : '<div style="font-size:12px;color:#6b7280">Chưa có điểm dừng. Hãy tìm và chọn địa điểm ở trên.</div>'}
+          </div>
+
+          <div class="leg-box">
+            ${r.legs.map((l, i) => {
+              const costShown = +(l.costM * FX_FROM_VND_M[cur]).toFixed(cur === 'VND' ? 2 : 1);
+              return `
+                <div class="leg-row">
+                  <div class="leg-title">${escapeHtml(r.stops[i].name)} → ${escapeHtml(r.stops[i + 1].name)}</div>
+                  <select onchange="updateLeg(${r.id},${i},'mode',this.value)">
+                    ${['Máy bay', 'Ô tô', 'Tàu hỏa', 'Tàu thủy'].map(m => `<option value="${m}" ${l.mode === m ? 'selected' : ''}>${m}</option>`).join('')}
+                  </select>
+                  <span class="input-unit">
+                    <input type="number" step="0.5" min="0" value="${l.hours}" title="Thời gian" onchange="updateLeg(${r.id},${i},'hours',this.value)" />
+                    <span class="unit-label">h</span>
+                  </span>
+                  <span class="input-unit">
+                    <input type="number" step="0.1" min="0" value="${costShown}" title="Chi phí" onchange="updateLeg(${r.id},${i},'cost',this.value)" />
+                    <span class="unit-label">${costUnitLabel}</span>
+                  </span>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+        container.appendChild(div);
+      });
+    }
+
+    function exportCSV() {
+      const rows = ['Route,Leg,Mode,Hours,Cost_Million_VND'];
+      routes.forEach(r => {
+        r.legs.forEach((l, i) => {
+          rows.push(`"${r.name}","${r.stops[i].name} -> ${r.stops[i + 1].name}","${l.mode}",${l.hours},${l.costM.toFixed(2)}`);
+        });
+      });
+      const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'routes.csv';
+      a.click();
+    }
+
+    render();
+    const savedUrls = (localStorage.getItem('wrp_dataset_urls') || '').split(/\r?\n/).filter(Boolean);
+    loadExternalDatasets(savedUrls.length ? savedUrls : DEFAULT_DATASETS, false);
+  </script>
 </body>
 </html>
