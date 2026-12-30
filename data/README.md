@@ -36,8 +36,9 @@ airport, station, or service worldwide is present or current:
   timetables, and untagged routes are not included.
 - The data is stored locally for offline searching. The base map still uses
   online OpenStreetMap tiles and therefore requires a network connection.
-  Open the app once while online so its app files and data can be cached for
-  subsequent offline use; the map background will be unavailable offline.
+  Open the app once while online so its interface is precached and its data
+  files are cached as they load for subsequent offline use; the map background
+  will be unavailable offline.
 
 Regenerate the snapshots with Python 3 (standard library only):
 
