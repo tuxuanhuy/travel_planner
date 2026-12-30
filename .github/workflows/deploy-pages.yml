@@ -24,6 +24,27 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
+      - name: Validate bundled datasets
+        run: |
+          python - <<'PY'
+          import gzip
+          import json
+          from pathlib import Path
+
+          data = Path("data")
+          metadata = json.loads((data / "metadata.json").read_text(encoding="utf-8"))
+          files = {
+              "cities": "cities.json.gz",
+              "airports": "airports.json.gz",
+              "railwayStations": "railway-stations.json.gz",
+              "railwayRoutes": "railway-routes.json.gz",
+          }
+          for key, filename in files.items():
+              records = json.loads(gzip.decompress((data / filename).read_bytes()))
+              if not isinstance(records, list) or len(records) != metadata["counts"][key]:
+                  raise SystemExit(f"Invalid dataset or count mismatch: {filename}")
+              print(f"{filename}: {len(records):,} records")
+          PY
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload site artifact
