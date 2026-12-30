@@ -1,4 +1,4 @@
-const CACHE_NAME = 'world-route-planner-offline-v1';
+const CACHE_NAME = 'world-route-planner-offline-v2';
 const APP_FILES = [
   './',
   './index.html',
