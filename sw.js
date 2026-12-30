@@ -56,7 +56,13 @@ self.addEventListener('fetch', event => {
     if (cached) return cached;
 
     const response = await fetch(request);
-    if (response.ok) await cache.put(request, response.clone());
+    if (response.ok) {
+      event.waitUntil(
+        cache.put(request, response.clone()).catch(error => {
+          console.error('Failed to cache offline resource:', request.url, error);
+        })
+      );
+    }
     return response;
   })());
 });
