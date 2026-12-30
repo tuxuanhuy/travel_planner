@@ -6,12 +6,12 @@ APIs at runtime. The browser decompresses these files locally.
 
 ## Sources and licenses
 
-- `cities.json` is derived from the GeoNames `cities500` global extract.
+- `cities.json.gz` is derived from the GeoNames `cities500` global extract.
   GeoNames data is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
   Attribution: [GeoNames](https://www.geonames.org/).
-- `airports.json` is derived from the [OurAirports airport dataset](https://ourairports.com/data/),
+- `airports.json.gz` is derived from the [OurAirports airport dataset](https://ourairports.com/data/),
   released into the public domain.
-- `railway-stations.json` and `railway-routes.json` are derived from
+- `railway-stations.json.gz` and `railway-routes.json.gz` are derived from
   [OpenStreetMap](https://www.openstreetmap.org/) and licensed under the
   [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/).
   Attribution: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
@@ -30,12 +30,14 @@ airport, station, or service worldwide is present or current:
   settlement.
 - OurAirports includes its listed large, medium, and small airport records
   with usable coordinates.
-- OSM coverage varies by region. Railway stations include named station/halt
-  and public-transport station features. Named train, subway, light-rail,
-  and tram route relations are included when their stop/platform members are
-  mapped. Route geometry, timetables, and untagged routes are not included.
+- OSM coverage varies by region. Railway stations include named station/halt,
+  public-transport station, and named stop/platform features used as members
+  of named train, subway, light-rail, and tram route relations. Route geometry,
+  timetables, and untagged routes are not included.
 - The data is stored locally for offline searching. The base map still uses
   online OpenStreetMap tiles and therefore requires a network connection.
+  Open the app once while online so its app files and data can be cached for
+  subsequent offline use; the map background will be unavailable offline.
 
 Regenerate the snapshots with Python 3 (standard library only):
 

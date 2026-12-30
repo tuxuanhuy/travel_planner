@@ -6,8 +6,11 @@ from __future__ import annotations
 import argparse
 import csv
 import gzip
+import http.client
 import io
 import json
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -26,8 +29,16 @@ STOP_ROLES = {"stop", "platform", "stop_entry_only", "stop_exit_only"}
 
 def download(url: str, timeout: int = 180) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        return response.read()
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                return response.read()
+        except (http.client.IncompleteRead, TimeoutError, urllib.error.URLError, OSError) as error:
+            if attempt == 2:
+                raise RuntimeError(f"Download failed after 3 attempts: {url}") from error
+            print(f"Download attempt {attempt + 1} failed; retrying: {error}")
+            time.sleep(5 * (attempt + 1))
+    raise RuntimeError(f"Download failed: {url}")
 
 
 def query_overpass(query: str) -> dict:
@@ -138,41 +149,47 @@ def osm_title(tags: dict) -> str:
     return tags.get("name:en") or tags.get("int_name") or tags.get("name", "")
 
 
-def build_stations(osm: dict) -> list[dict]:
+def build_stations(*datasets: dict) -> list[dict]:
     stations = []
-    for element in osm.get("elements", []):
-        tags = element.get("tags", {})
-        name = osm_title(tags)
-        coordinate = osm_coordinate(element)
-        if not name or not coordinate:
-            continue
-        aliases = list(
-            dict.fromkeys(
-                value
-                for value in (tags.get("name"), tags.get("name:en"), tags.get("int_name"))
-                if value and value != name
+    seen_ids = set()
+    for osm in datasets:
+        for element in osm.get("elements", []):
+            osm_id = f"{element['type']}/{element['id']}"
+            if osm_id in seen_ids:
+                continue
+            tags = element.get("tags", {})
+            name = osm_title(tags)
+            coordinate = osm_coordinate(element)
+            if not name or not coordinate:
+                continue
+            aliases = list(
+                dict.fromkeys(
+                    value
+                    for value in (tags.get("name"), tags.get("name:en"), tags.get("int_name"))
+                    if value and value != name
+                )
             )
-        )
-        country_code = tags.get("addr:country", "")
-        if len(country_code) != 2 or not country_code.isalpha():
-            country_code = ""
-        city = tags.get("addr:city") or tags.get("is_in:city") or ""
-        country = tags.get("addr:country") or ""
-        subtitle = ", ".join(part for part in (city, country) if part)
-        stations.append(
-            {
-                "osmId": f"{element['type']}/{element['id']}",
-                "title": name,
-                "aliases": aliases,
-                "subtitle": subtitle,
-                "countryCode": country_code.lower(),
-                "kind": "Nhà ga tàu",
-                "lat": coordinate[0],
-                "lng": coordinate[1],
-                "importance": 0.65,
-                "hasEn": bool(tags.get("name:en") or tags.get("int_name")),
-            }
-        )
+            country_code = tags.get("addr:country", "")
+            if len(country_code) != 2 or not country_code.isalpha():
+                country_code = ""
+            city = tags.get("addr:city") or tags.get("is_in:city") or ""
+            country = tags.get("addr:country") or ""
+            subtitle = ", ".join(part for part in (city, country) if part)
+            stations.append(
+                {
+                    "osmId": osm_id,
+                    "title": name,
+                    "aliases": aliases,
+                    "subtitle": subtitle,
+                    "countryCode": country_code.lower(),
+                    "kind": "Nhà ga tàu",
+                    "lat": coordinate[0],
+                    "lng": coordinate[1],
+                    "importance": 0.65,
+                    "hasEn": bool(tags.get("name:en") or tags.get("int_name")),
+                }
+            )
+            seen_ids.add(osm_id)
     return stations
 
 
@@ -242,6 +259,22 @@ def main() -> None:
     routes = build_routes(route_osm)
     print(f"Prepared {len(routes):,} named routes")
 
+    route_stops_query = (
+        f'[out:json][timeout:300];'
+        f'relation["route"~"^(train|subway|light_rail|tram)$"]["name"]{WORLD_BBOX}->.routes;'
+        f'('
+        f'node(r.routes)["railway"~"^(station|halt|tram_stop|stop|platform)$"]["name"];'
+        f'way(r.routes)["railway"~"^(station|halt|tram_stop|stop|platform)$"]["name"];'
+        f'node(r.routes)["public_transport"~"^(station|platform|stop_position)$"]["name"];'
+        f'way(r.routes)["public_transport"~"^(station|platform|stop_position)$"]["name"];'
+        f'relation(r.routes)["public_transport"="station"]["name"];'
+        f');out tags center;'
+    )
+    print("Querying named OSM route stop and platform members...")
+    route_stops_osm = query_overpass(route_stops_query)
+    stations = build_stations(station_osm, route_stops_osm)
+    print(f"Prepared {len(stations):,} railway stations and stops")
+
     write_json(args.output / "cities.json.gz", cities)
     write_json(args.output / "airports.json.gz", airports)
     write_json(args.output / "railway-stations.json.gz", stations)
@@ -256,6 +289,7 @@ def main() -> None:
                 "license": "Open Data Commons Open Database License (ODbL)",
                 "osmDataTimestamp": station_osm.get("osm3s", {}).get("timestamp_osm_base"),
                 "routeDataTimestamp": route_osm.get("osm3s", {}).get("timestamp_osm_base"),
+                "routeStopDataTimestamp": route_stops_osm.get("osm3s", {}).get("timestamp_osm_base"),
             },
         },
         "counts": {
