@@ -145,7 +145,23 @@
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
       }
     );
-    const map = L.map('map', { center: [25, 45], zoom: 2, layers: [openStreetMap] });
+    const mapElement = document.getElementById('map');
+    function getMinimumMapZoom() {
+      const mapSize = mapElement.getBoundingClientRect();
+      return Math.max(0, Math.ceil(Math.log2(Math.max(mapSize.width, mapSize.height) / 256)));
+    }
+    const mapWorldBounds = L.latLngBounds([[-85.05112878, -180], [85.05112878, 180]]);
+    const map = L.map('map', {
+      center: [25, 45],
+      zoom: 2,
+      minZoom: getMinimumMapZoom(),
+      maxBounds: mapWorldBounds,
+      maxBoundsViscosity: 1,
+      layers: [openStreetMap]
+    });
+    window.addEventListener('resize', () => {
+      window.requestAnimationFrame(() => map.setMinZoom(getMinimumMapZoom()));
+    });
 
     let routes = [
       {
