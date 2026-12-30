@@ -83,7 +83,7 @@
       <button type="button" onclick="addRoute()">+ Thêm</button>
     </div>
 
-    <div class="row">
+    <div class="row" id="searchRow">
       <div class="search-wrap" id="searchWrap">
         <input
           id="placeInput"
@@ -110,6 +110,7 @@
     </div>
 
     <div id="datasetStatus" style="font-size:11px;color:#2563eb;font-weight:600;margin-top:6px;">Đang tải dữ liệu offline...</div>
+    <div id="onlineStatus" role="status" aria-live="polite" style="font-size:11px;color:#64748b;min-height:16px;margin-top:3px;">Nhấn “Tìm” để bổ sung kết quả trực tuyến; tìm kiếm offline luôn khả dụng.</div>
     <p class="note">
       Tìm kiếm thành phố, sân bay, nhà ga và tuyến đường sắt. Chọn tuyến tàu để thêm hai ga đầu/cuối đã được ánh xạ. Bấm <strong>×</strong> để xóa điểm.
     </p>
@@ -118,6 +119,12 @@
       <p>Địa danh: <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">GeoNames</a>, CC BY 4.0.</p>
       <p>Sân bay: <a href="https://ourairports.com/data/" target="_blank" rel="noreferrer">OurAirports</a>, Public Domain.</p>
       <p>Nhà ga và tuyến: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>, ODbL. Dữ liệu phái sinh được cung cấp theo ODbL.</p>
+      <p>Tra cứu bổ sung trực tuyến chỉ chạy khi bạn bấm “Tìm”, qua <a href="https://nominatim.openstreetmap.org/" target="_blank" rel="noreferrer">Nominatim</a>. Kết quả OSM theo ODbL; tuân thủ <a href="https://operations.osmfoundation.org/policies/nominatim/" target="_blank" rel="noreferrer">chính sách sử dụng Nominatim</a>. Không gửi yêu cầu tự động theo từng ký tự; truy vấn được gửi đến nhà cung cấp online.</p>
+      <p>Public Nominatim giới hạn 1 yêu cầu/giây cho toàn website và chỉ phù hợp lưu lượng vừa phải; app GitHub Pages không thể giới hạn tổng yêu cầu giữa mọi người dùng. Nếu lượng dùng tăng, hãy chuyển sang endpoint khác. Không gửi dữ liệu cá nhân/bí mật; khi đổi dịch vụ, hãy tuân thủ giấy phép, attribution và chính sách riêng của dịch vụ đó.</p>
+      <p>API trực tuyến có thể đổi sang dịch vụ tương thích Nominatim mà không cần cập nhật ứng dụng. Để trống URL để tắt tra cứu online.</p>
+      <label for="onlineSearchEndpoint" style="font-size:12px;font-weight:600;">URL API (đường dẫn /search)</label>
+      <input id="onlineSearchEndpoint" type="url" style="width:100%;margin:4px 0 8px;" spellcheck="false">
+      <button type="button" class="secondary" onclick="saveOnlineSearchEndpoint()">Lưu nguồn online</button>
       <p>Dữ liệu tìm kiếm được lưu cục bộ; nền bản đồ dùng tiles OpenStreetMap trực tuyến. Phạm vi và giới hạn dữ liệu được mô tả trong <a href="./data/README.md" target="_blank" rel="noreferrer">ghi chú dữ liệu</a>.</p>
       <p id="datasetSnapshot"></p>
       <form method="dialog"><button type="submit" class="secondary">Đóng</button></form>
@@ -307,6 +314,16 @@
     let railDataError = null;
     let datasetMetadata = null;
     let datasetStatus = 'Đang tải dữ liệu offline...';
+    let onlineSearchSequence = 0;
+    let onlineSearchController = null;
+    let lastOnlineSearchAt = 0;
+    let onlineSearchEndpoint = 'https://nominatim.openstreetmap.org/search';
+    const ONLINE_SETTINGS_KEY = 'travelPlannerOnlineSearchEndpoint';
+    const ONLINE_CACHE_KEY = 'travelPlannerOnlineSearchCache:v2';
+    const ONLINE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+    const ONLINE_CACHE_MAX_ENTRIES = 30;
+    const onlineSearchCache = new Map();
+    const ONLINE_SEARCH_MIN_INTERVAL_MS = 1000;
 
     function normalizeDatasetRecords(raw) {
       if (!Array.isArray(raw)) return [];
@@ -387,7 +404,7 @@
           throw new Error('Cấu trúc JSON ga/tuyến không hợp lệ.');
         }
         const normalizedStations = normalizeDatasetRecords(stations);
-        placeSearchIndex.push(...normalizedStations);
+        placeSearchIndex = placeSearchIndex.concat(normalizedStations);
         railwayStationById = new Map(
           normalizedStations
             .filter(place => place.osmId)
@@ -420,7 +437,91 @@
         ? `Snapshot dữ liệu: ${new Date(datasetMetadata.generatedAt).toLocaleString()}.`
         : 'Snapshot dữ liệu chưa tải.';
       document.getElementById('datasetSnapshot').textContent = snapshot;
+      document.getElementById('onlineSearchEndpoint').value = onlineSearchEndpoint;
       document.getElementById('datasetModal').showModal();
+    }
+
+    function initializeOnlineSearchSettings() {
+      try {
+        const savedEndpoint = localStorage.getItem(ONLINE_SETTINGS_KEY);
+        if (savedEndpoint !== null) onlineSearchEndpoint = savedEndpoint;
+      } catch (error) {
+        console.warn('Could not read the online search setting:', error);
+      }
+
+      try {
+        const savedEntries = JSON.parse(localStorage.getItem(ONLINE_CACHE_KEY) || '[]');
+        if (!Array.isArray(savedEntries)) throw new Error('Invalid online search cache.');
+        for (const [key, entry] of savedEntries) {
+          if (
+            typeof key === 'string' &&
+            entry &&
+            Number.isFinite(entry.expiresAt) &&
+            entry.expiresAt > Date.now() &&
+            Array.isArray(entry.results)
+          ) {
+            onlineSearchCache.set(key, entry);
+          }
+        }
+      } catch (error) {
+        console.warn('Could not read the online search cache:', error);
+      }
+    }
+
+    function saveOnlineSearchEndpoint() {
+      const value = document.getElementById('onlineSearchEndpoint').value.trim();
+      let endpoint = '';
+      if (value) {
+        try {
+          const url = new URL(value);
+          const localHttp = url.protocol === 'http:' &&
+            ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+          if (
+            (url.protocol !== 'https:' && !localHttp) ||
+            url.username ||
+            url.password ||
+            url.search ||
+            url.hash ||
+            !url.pathname.replace(/\/+$/, '').endsWith('/search')
+          ) {
+            throw new Error('Cần URL HTTPS (hoặc localhost), kết thúc bằng /search và không chứa thông tin đăng nhập/tham số.');
+          }
+          endpoint = url.toString();
+        } catch (error) {
+          setOnlineStatus(`URL API không hợp lệ: ${error.message}`);
+          return;
+        }
+      }
+
+      onlineSearchEndpoint = endpoint;
+      cancelOnlineSearch();
+      try {
+        localStorage.setItem(ONLINE_SETTINGS_KEY, endpoint);
+        setOnlineStatus(endpoint ? 'Đã lưu nguồn tra cứu trực tuyến.' : 'Đã tắt tra cứu trực tuyến.');
+      } catch (error) {
+        console.warn('Could not persist the online search setting:', error);
+        setOnlineStatus('Đã áp dụng nguồn online trong phiên này nhưng không thể lưu cài đặt.');
+      }
+    }
+
+    function onlineCacheKey(query) {
+      return `${onlineSearchEndpoint}|${foldText(query)}`;
+    }
+
+    function persistOnlineSearchCache(key, results) {
+      onlineSearchCache.delete(key);
+      onlineSearchCache.set(key, {
+        expiresAt: Date.now() + ONLINE_CACHE_TTL_MS,
+        results
+      });
+      while (onlineSearchCache.size > ONLINE_CACHE_MAX_ENTRIES) {
+        onlineSearchCache.delete(onlineSearchCache.keys().next().value);
+      }
+      try {
+        localStorage.setItem(ONLINE_CACHE_KEY, JSON.stringify([...onlineSearchCache]));
+      } catch (error) {
+        console.warn('Could not persist online search results:', error);
+      }
     }
 
     function scoreCandidate(entry, rawQuery) {
@@ -448,14 +549,17 @@
       return score;
     }
 
-    function fetchGroupedPlaces(query) {
-      if (!datasetReady) {
+    function fetchGroupedPlaces(query, onlinePlaces = []) {
+      if (!datasetReady && !onlinePlaces.length) {
         renderDropdownStatus(datasetError ? 'Dữ liệu offline chưa tải được.' : 'Đang tải dữ liệu offline...');
         return;
       }
 
       const foldedQuery = foldText(query);
-      const matches = placeSearchIndex.filter(place => place.searchText.includes(foldedQuery));
+      const matches = datasetReady
+        ? placeSearchIndex.filter(place => place.searchText.includes(foldedQuery))
+        : [];
+      matches.push(...onlinePlaces);
       for (const route of railDataReady ? railRoutes : []) {
         if (!route.searchText.includes(foldedQuery)) continue;
         const mappedStops = [...new Set(route.stationIds || [])]
@@ -523,7 +627,7 @@
           <div class="dropdown-name">${escapeHtml(entry.title)}</div>
           <div class="dropdown-meta">
             <span class="${tagClass(entry.kind)}">${escapeHtml(entry.kind)}</span>
-            <span>${escapeHtml(entry.subtitle || '')}</span>
+            <span>${escapeHtml(entry.subtitle || '')}${entry.onlineProvider ? ` · Online (${escapeHtml(entry.onlineProvider)})` : ''}</span>
           </div>
         `;
         row.addEventListener('click', () => {
@@ -538,7 +642,170 @@
       dd.classList.add('open');
     }
 
+    function cancelOnlineSearch() {
+      onlineSearchSequence += 1;
+      onlineSearchController?.abort();
+      onlineSearchController = null;
+    }
+
+    function setOnlineStatus(message) {
+      document.getElementById('onlineStatus').textContent = message;
+    }
+
+    function classifyOnlinePlace(item) {
+      const category = item.category || item.class || '';
+      const type = item.type || '';
+      const address = item.address || {};
+      if (
+        ['airport', 'aerodrome', 'heliport'].includes(type) &&
+        ['aeroway', 'airport', 'aerodrome', 'heliport'].includes(category)
+      ) {
+        return 'Sân bay';
+      }
+      if (
+        ['railway', 'public_transport'].includes(category) &&
+        ['station', 'halt', 'tram_stop', 'platform', 'stop_position', 'train_station'].includes(type)
+      ) {
+        return 'Nhà ga tàu';
+      }
+      if (
+        category === 'place' &&
+        ['city', 'town', 'village', 'municipality', 'hamlet'].includes(type)
+      ) {
+        return 'Thành phố';
+      }
+      if (
+        category === 'boundary' &&
+        type === 'administrative' &&
+        ['city', 'town', 'municipality', 'village'].some(key => address[key])
+      ) {
+        return 'Thành phố';
+      }
+      return null;
+    }
+
+    function normalizeOnlinePlaces(results, provider) {
+      return results.flatMap(item => {
+        if (!item || typeof item !== 'object') return [];
+        const kind = classifyOnlinePlace(item);
+        const lat = Number(item.lat);
+        const lng = Number(item.lon);
+        if (!kind || !Number.isFinite(lat) || lat < -90 || lat > 90 ||
+          !Number.isFinite(lng) || lng < -180 || lng > 180) {
+          return [];
+        }
+
+        const names = item.namedetails || {};
+        const displayName = String(item.display_name || '');
+        const title = names['name:en'] || names.name || displayName.split(',')[0].trim();
+        if (!title) return [];
+        const subtitle = displayName.toLowerCase().startsWith(title.toLowerCase())
+          ? displayName.slice(title.length).replace(/^\s*,\s*/, '')
+          : displayName;
+        const searchText = foldText([title, subtitle].join(' '));
+        return [{
+          id: `${provider}:${item.place_id || ''}`,
+          title,
+          subtitle,
+          kind,
+          lat,
+          lng,
+          importance: Number(item.importance) || 0.3,
+          hasEn: Boolean(names['name:en']),
+          titleSearchText: foldText(title),
+          subtitleSearchText: foldText(subtitle),
+          searchText,
+          onlineProvider: provider
+        }];
+      });
+    }
+
+    async function searchOnlinePlaces(query) {
+      cancelOnlineSearch();
+      const requestSequence = onlineSearchSequence;
+      if (query.length < 2) {
+        setOnlineStatus('Nhập ít nhất 2 ký tự để tra cứu trực tuyến.');
+        return;
+      }
+      if (!onlineSearchEndpoint) {
+        setOnlineStatus('Tra cứu trực tuyến đang tắt; dữ liệu offline vẫn khả dụng.');
+        return;
+      }
+
+      const cacheKey = onlineCacheKey(query);
+      const cachedEntry = onlineSearchCache.get(cacheKey);
+      if (cachedEntry && cachedEntry.expiresAt > Date.now()) {
+        onlineSearchCache.delete(cacheKey);
+        onlineSearchCache.set(cacheKey, cachedEntry);
+        setOnlineStatus(`Hiển thị ${cachedEntry.results.length} kết quả trực tuyến từ bộ nhớ đệm.`);
+        fetchGroupedPlaces(query, cachedEntry.results);
+        return;
+      }
+      if (!navigator.onLine) {
+        setOnlineStatus('Không có kết nối internet; vẫn có thể tìm trong dữ liệu offline.');
+        onlineSearchController = null;
+        return;
+      }
+
+      const controller = new AbortController();
+      onlineSearchController = controller;
+      setOnlineStatus('Đang tìm bổ sung trực tuyến...');
+      const waitMs = Math.max(
+        0,
+        ONLINE_SEARCH_MIN_INTERVAL_MS - (Date.now() - lastOnlineSearchAt)
+      );
+      if (waitMs) await new Promise(resolve => setTimeout(resolve, waitMs));
+      if (requestSequence !== onlineSearchSequence) return;
+      if (!navigator.onLine) {
+        setOnlineStatus('Không có kết nối internet; vẫn có thể tìm trong dữ liệu offline.');
+        if (onlineSearchController === controller) onlineSearchController = null;
+        return;
+      }
+
+      lastOnlineSearchAt = Date.now();
+      const timeout = setTimeout(() => controller.abort(), 10000);
+      try {
+        const url = new URL(onlineSearchEndpoint);
+        url.searchParams.set('q', query);
+        url.searchParams.set('format', 'jsonv2');
+        url.searchParams.set('addressdetails', '1');
+        url.searchParams.set('namedetails', '1');
+        url.searchParams.set('limit', '10');
+        const response = await fetch(url, {
+          signal: controller.signal,
+          headers: { Accept: 'application/json' },
+          referrerPolicy: 'strict-origin-when-cross-origin'
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const results = await response.json();
+        if (!Array.isArray(results)) throw new Error('Phản hồi dữ liệu không hợp lệ.');
+        if (requestSequence !== onlineSearchSequence) return;
+
+        const provider = url.hostname;
+        const onlinePlaces = normalizeOnlinePlaces(results, provider);
+        persistOnlineSearchCache(cacheKey, onlinePlaces);
+        setOnlineStatus(
+          onlinePlaces.length
+            ? `Đã nhận ${onlinePlaces.length} kết quả online và kết hợp với dữ liệu offline.`
+            : 'Không có kết quả bổ sung trực tuyến phù hợp; dữ liệu offline vẫn khả dụng.'
+        );
+        fetchGroupedPlaces(query, onlinePlaces);
+      } catch (error) {
+        if (requestSequence !== onlineSearchSequence) return;
+        const message = error.name === 'AbortError'
+          ? 'Tra cứu trực tuyến quá thời gian chờ; dữ liệu offline vẫn khả dụng.'
+          : `Không thể tải kết quả trực tuyến (${error.message}); dữ liệu offline vẫn khả dụng.`;
+        setOnlineStatus(message);
+        console.warn('Online place search failed:', error);
+      } finally {
+        clearTimeout(timeout);
+        if (onlineSearchController === controller) onlineSearchController = null;
+      }
+    }
+
     function onPlaceInput() {
+      cancelOnlineSearch();
+      setOnlineStatus('Tra cứu online chỉ chạy khi bấm “Tìm”; kết quả offline cập nhật khi bạn nhập.');
       const q = document.getElementById('placeInput').value.trim();
       clearTimeout(searchTimer);
       if (q.length < 2) {
@@ -553,6 +820,7 @@
       if (!q) return;
       clearTimeout(searchTimer);
       fetchGroupedPlaces(q);
+      searchOnlinePlaces(q);
     }
 
     function selectPlace(place) {
@@ -594,7 +862,7 @@
     }
 
     document.addEventListener('click', e => {
-      if (!document.getElementById('searchWrap').contains(e.target)) {
+      if (!document.getElementById('searchRow').contains(e.target)) {
         closeDropdown();
       }
     });
@@ -773,6 +1041,7 @@
       await loadOfflineDatasets();
     }
 
+    initializeOnlineSearchSettings();
     render();
     startApp();
   </script>

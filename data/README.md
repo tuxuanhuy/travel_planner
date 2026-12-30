@@ -1,8 +1,10 @@
 # Offline dataset sources
 
 The `.json.gz` files in this directory are gzip-compressed JSON snapshots
-served by the same origin as the app. Place search does not call geocoding
-APIs at runtime. The browser decompresses these files locally.
+served by the same origin as the app. The browser decompresses and searches
+these files locally, so bundled places remain available offline. When online,
+users can optionally request additional place results by pressing the search
+button.
 
 ## Sources and licenses
 
@@ -19,6 +21,21 @@ APIs at runtime. The browser decompresses these files locally.
   available under ODbL.
 - The app bundles [Leaflet 1.9.4](https://leafletjs.com/) under the
   [2-Clause BSD License](https://github.com/Leaflet/Leaflet/blob/main/LICENSE).
+- Optional online place results are requested from
+  [Nominatim](https://nominatim.openstreetmap.org/), using OpenStreetMap data
+  under ODbL. Results are fetched only after an explicit search-button click,
+  never as-you-type, with at least one second between requests per app tab,
+  a persistent 30-day cache of up to 30 searches, and a 10-second timeout.
+  The URL can be changed in the app to another Nominatim-compatible service
+  without updating the code. Use is subject to the
+  [Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/);
+  the public service is not guaranteed, and its one-request-per-second limit
+  applies across all users of this website, which this static app cannot
+  enforce globally. Use the public service only at moderate traffic; switch
+  to an appropriate provider if usage grows. The offline snapshots remain
+  the fallback. Queries are sent to the selected provider; don't enter personal
+  or confidential data. When changing providers, verify that provider's license,
+  attribution, and usage policy.
 
 ## Coverage and limits
 
@@ -38,7 +55,7 @@ airport, station, or service worldwide is present or current:
   online OpenStreetMap tiles and therefore requires a network connection.
   Open the app once while online so its interface is precached and its data
   files are cached as they load for subsequent offline use; the map background
-  will be unavailable offline.
+  and online search will be unavailable offline.
 
 Regenerate the snapshots with Python 3 (standard library only):
 
