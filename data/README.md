@@ -1,0 +1,47 @@
+# Offline dataset sources
+
+The `.json.gz` files in this directory are gzip-compressed JSON snapshots
+served by the same origin as the app. Place search does not call geocoding
+APIs at runtime. The browser decompresses these files locally.
+
+## Sources and licenses
+
+- `cities.json` is derived from the GeoNames `cities500` global extract.
+  GeoNames data is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  Attribution: [GeoNames](https://www.geonames.org/).
+- `airports.json` is derived from the [OurAirports airport dataset](https://ourairports.com/data/),
+  released into the public domain.
+- `railway-stations.json` and `railway-routes.json` are derived from
+  [OpenStreetMap](https://www.openstreetmap.org/) and licensed under the
+  [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/).
+  Attribution: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+  These railway extracts form part of an adapted OSM database and are made
+  available under ODbL.
+- The app bundles [Leaflet 1.9.4](https://leafletjs.com/) under the
+  [2-Clause BSD License](https://github.com/Leaflet/Leaflet/blob/main/LICENSE).
+
+## Coverage and limits
+
+These are open-data snapshots, not a guarantee that every named place,
+airport, station, or service worldwide is present or current:
+
+- GeoNames `cities500` includes populated places with a population above 500
+  or administrative-seat status; it is not an exhaustive list of every
+  settlement.
+- OurAirports includes its listed large, medium, and small airport records
+  with usable coordinates.
+- OSM coverage varies by region. Railway stations include named station/halt
+  and public-transport station features. Named train, subway, light-rail,
+  and tram route relations are included when their stop/platform members are
+  mapped. Route geometry, timetables, and untagged routes are not included.
+- The data is stored locally for offline searching. The base map still uses
+  online OpenStreetMap tiles and therefore requires a network connection.
+
+Regenerate the snapshots with Python 3 (standard library only):
+
+```powershell
+python scripts\build_datasets.py
+```
+
+The generator records generation time, source links, OSM snapshot timestamps,
+and record counts in `metadata.json`.
