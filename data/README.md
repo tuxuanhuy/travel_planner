@@ -4,7 +4,10 @@ The `.json.gz` files in this directory are gzip-compressed JSON snapshots
 served by the same origin as the app. The browser decompresses and searches
 these files locally, so bundled places remain available offline. When online,
 users can optionally request additional place results by pressing the search
-button.
+button. Dataset files are parsed in batches while streaming; the app does not
+write a second expanded copy to persistent storage. The service worker keeps
+the compressed files for offline use, and parsed search records live in memory
+only while the app is open.
 
 ## Sources and licenses
 
