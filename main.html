@@ -303,6 +303,8 @@
     let railwayStationById = new Map();
     let datasetReady = false;
     let datasetError = null;
+    let railDataReady = false;
+    let railDataError = null;
     let datasetMetadata = null;
     let datasetStatus = 'Đang tải dữ liệu offline...';
 
@@ -349,43 +351,67 @@
     async function loadOfflineDatasets() {
       const statusEl = document.getElementById('datasetStatus');
       try {
-        const [cities, airports, stations, routes, metadata] = await Promise.all([
+        const [cities, airports, metadata] = await Promise.all([
           fetchCompressedJson('./data/cities.json.gz'),
           fetchCompressedJson('./data/airports.json.gz'),
-          fetchCompressedJson('./data/railway-stations.json.gz'),
-          fetchCompressedJson('./data/railway-routes.json.gz'),
           fetch('./data/metadata.json').then(response => {
             if (!response.ok) throw new Error(`Không tải được metadata: HTTP ${response.status}`);
             return response.json();
           })
         ]);
-        if (![cities, airports, stations, routes].every(Array.isArray)) {
+        if (![cities, airports].every(Array.isArray)) {
           throw new Error('Cấu trúc JSON dữ liệu không hợp lệ.');
         }
-        placeSearchIndex = normalizeDatasetRecords([...cities, ...airports, ...stations]);
+        placeSearchIndex = normalizeDatasetRecords([...cities, ...airports]);
+        datasetMetadata = metadata;
+        datasetReady = true;
+        datasetStatus = `Offline: ${placeSearchIndex.length.toLocaleString()} thành phố và sân bay · Đang tải ga/tuyến...`;
+        if (statusEl) statusEl.textContent = datasetStatus;
+        loadOfflineRailDatasets();
+      } catch (error) {
+        datasetError = error;
+        datasetStatus = 'Không tải được dữ liệu offline. Hãy dùng trang GitHub Pages hoặc máy chủ HTTP.';
+        if (statusEl) statusEl.textContent = datasetStatus;
+        console.error('Failed to load bundled offline datasets:', error);
+      }
+    }
+
+    async function loadOfflineRailDatasets() {
+      const statusEl = document.getElementById('datasetStatus');
+      try {
+        const [stations, routes] = await Promise.all([
+          fetchCompressedJson('./data/railway-stations.json.gz'),
+          fetchCompressedJson('./data/railway-routes.json.gz')
+        ]);
+        if (![stations, routes].every(Array.isArray)) {
+          throw new Error('Cấu trúc JSON ga/tuyến không hợp lệ.');
+        }
+        const normalizedStations = normalizeDatasetRecords(stations);
+        placeSearchIndex.push(...normalizedStations);
         railwayStationById = new Map(
-          placeSearchIndex
-            .filter(place => place.kind === 'Nhà ga tàu' && place.osmId)
+          normalizedStations
+            .filter(place => place.osmId)
             .map(place => [place.osmId, place])
         );
         railRoutes = routes.map(route => ({
           ...route,
           searchText: foldText([route.title, ...(route.aliases || []), route.network, route.operator].join(' '))
         }));
-        datasetMetadata = metadata;
-        datasetReady = true;
+        railDataReady = true;
         const totalPlaces = placeSearchIndex.length.toLocaleString();
         const totalRoutes = railRoutes.length.toLocaleString();
-        const snapshotDate = metadata.generatedAt
-          ? new Date(metadata.generatedAt).toLocaleDateString()
+        const snapshotDate = datasetMetadata?.generatedAt
+          ? new Date(datasetMetadata.generatedAt).toLocaleDateString()
           : '';
         datasetStatus = `Offline: ${totalPlaces} địa điểm, ${totalRoutes} tuyến${snapshotDate ? ` · ${snapshotDate}` : ''}`;
         if (statusEl) statusEl.textContent = datasetStatus;
+        const query = document.getElementById('placeInput').value.trim();
+        if (query.length >= 2) fetchGroupedPlaces(query);
       } catch (error) {
-        datasetError = error;
-        datasetStatus = 'Không tải được dữ liệu offline. Hãy dùng trang GitHub Pages hoặc máy chủ HTTP.';
+        railDataError = error;
+        datasetStatus = `Đã tải thành phố và sân bay; dữ liệu ga/tuyến offline chưa tải được.`;
         if (statusEl) statusEl.textContent = datasetStatus;
-        console.error('Failed to load bundled offline datasets:', error);
+        console.error('Failed to load bundled offline railway datasets:', error);
       }
     }
 
@@ -430,7 +456,7 @@
 
       const foldedQuery = foldText(query);
       const matches = placeSearchIndex.filter(place => place.searchText.includes(foldedQuery));
-      for (const route of railRoutes) {
+      for (const route of railDataReady ? railRoutes : []) {
         if (!route.searchText.includes(foldedQuery)) continue;
         const mappedStops = [...new Set(route.stationIds || [])]
           .map(id => railwayStationById.get(id))
@@ -478,7 +504,13 @@
         })
         .slice(0, 10);
       if (!finalList.length) {
-        renderDropdownStatus('Không tìm thấy địa điểm hoặc tuyến phù hợp trong dữ liệu offline.');
+        renderDropdownStatus(
+          railDataReady
+            ? 'Không tìm thấy địa điểm hoặc tuyến phù hợp trong dữ liệu offline.'
+            : railDataError
+              ? 'Không tìm thấy địa điểm phù hợp; dữ liệu ga/tuyến offline chưa tải được.'
+              : 'Đang tải dữ liệu ga/tuyến offline...'
+        );
         return;
       }
 
