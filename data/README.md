@@ -39,6 +39,10 @@ only while the app is open.
   the fallback. Queries are sent to the selected provider; don't enter personal
   or confidential data. When changing providers, verify that provider's license,
   attribution, and usage policy.
+- The MIT license at the repository root applies only to project-authored code.
+  Full CC BY 4.0 and ODbL 1.0 license texts are in `../licenses/`; Leaflet's
+  full BSD 2-Clause license is in `../vendor/leaflet/LICENSE`. See
+  `../THIRD_PARTY_NOTICES.md` for scope and attribution details.
 
 ## Coverage and limits
 
@@ -56,9 +60,9 @@ airport, station, or service worldwide is present or current:
   timetables, and untagged routes are not included.
 - The data is stored locally for offline searching. The base map still uses
   online OpenStreetMap tiles and therefore requires a network connection.
-  Open the app once while online so its interface is precached and its data
-  files are cached as they load for subsequent offline use; the map background
-  and online search will be unavailable offline.
+  Open the app while online and reload it once after the service worker has
+  installed to ensure the data files are cached for subsequent offline use; the
+  map background and online search will be unavailable offline.
 
 Regenerate the snapshots with Python 3 (standard library only):
 
